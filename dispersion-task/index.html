@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高风险事件仪表盘</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts (Inter) 以还原干净的无衬线字体风格 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            blue: '#1664ff', // 字节系常用的蓝色
+                            blueLight: '#e8f0ff',
+                        },
+                        gray: {
+                            50: '#f9fafb',
+                            100: '#f3f4f6',
+                            200: '#e5e7eb',
+                            300: '#d1d5db',
+                            400: '#9ca3af',
+                            500: '#6b7280',
+                            600: '#4b5563',
+                            700: '#374151',
+                            800: '#1f2937',
+                            900: '#111827',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #ffffff;
+            color: #1f2329; /* 偏深灰的主文本色 */
+            font-size: 13px;
+        }
+
+        /* 隐藏滚动条但保持可滚动 */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        
+        /* 自定义选中下划线 */
+        .tab-active {
+            color: #1664ff;
+            font-weight: 600;
+            position: relative;
+        }
+        .tab-active::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background-color: #1664ff;
+        }
+
+        /* ================= 侧边栏折叠过渡动画及样式 ================= */
+        #toolSidebar {
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        #toolSidebar.collapsed {
+            width: 68px !important;
+        }
+        
+        /* 元素显示与隐藏 */
+        #toolSidebar.collapsed .expanded-only {
+            display: none !important;
+        }
+        #toolSidebar:not(.collapsed) .collapsed-only {
+            display: none !important;
+        }
+        
+        /* 折叠后的内边距调整 */
+        #toolSidebar.collapsed .side-p {
+            padding-left: 0.5rem !important;
+            padding-right: 0.5rem !important;
+        }
+        
+        /* 折叠后的创建工具区域重排 */
+        #toolSidebar.collapsed #toolsContainer {
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+        #toolSidebar.collapsed .tool-wrapper {
+            flex: 0 0 auto;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+        #toolSidebar.collapsed .tool-btn {
+            width: 40px !important;
+            height: 40px !important;
+            border-radius: 8px;
+        }
+        
+        /* 折叠后的历史列表重排 */
+        #toolSidebar.collapsed .history-item {
+            padding: 0 !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            justify-content: center;
+            margin-bottom: 12px;
+        }
+        #toolSidebar.collapsed .collapsed-history-wrapper {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background-color: transparent;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            border: 1px solid transparent;
+            transition: all 0.2s;
+        }
+        #toolSidebar.collapsed .history-item:hover .collapsed-history-wrapper {
+            background-color: #ffffff;
+            border-color: #e5e7eb;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+        }
+        
+        /* 折叠后的按钮居中 */
+        #toolSidebar.collapsed #toggleSidebarBtn {
+            justify-content: center;
+        }
+
+        /* 隐藏原生的 number input 箭头 */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden antialiased">
+
+    <!-- 顶部导航栏 -->
+    <header class="h-12 border-b border-gray-200 flex items-center justify-between px-4 bg-white shrink-0 z-10 relative">
+        <!-- 左侧 -->
+        <div class="flex items-center gap-3">
+            <button class="flex items-center text-gray-700 hover:text-gray-900 font-medium transition-colors">
+                <i data-icon="arrow-left" class="w-4 h-4 mr-1"></i>
+                My workspace
+            </button>
+            <div class="h-3 w-px bg-gray-300"></div>
+            <!-- 状态标签 -->
+            <span class="bg-blue-50 text-brand-blue border border-blue-200 px-2 py-0.5 rounded text-xs font-medium flex items-center">
+                <div class="w-1.5 h-1.5 bg-brand-blue rounded-full mr-1.5"></div>
+                Processing
+            </span>
+            <!-- 耗时 -->
+            <span class="text-gray-500 text-xs flex items-center gap-1.5">
+                8h 17m 
+                <span class="text-gray-300">-</span> 
+                <span class="text-red-500 font-medium">Exceeded SLA</span>
+            </span>
+        </div>
+
+        <!-- 中间 ID -->
+        <div class="absolute left-1/2 -translate-x-1/2 flex items-center text-gray-400 text-xs gap-2">
+            ID 7508746770893766667
+            <button class="hover:text-gray-600"><i data-icon="copy" class="w-3 h-3"></i></button>
+        </div>
+
+        <!-- 右侧 -->
+        <div class="flex items-center gap-1 text-gray-600">
+            <button class="p-1.5 hover:bg-gray-100 rounded-md"><i data-icon="history" class="w-4 h-4"></i></button>
+            <button class="p-1.5 hover:bg-gray-100 rounded-md relative mr-1">
+                <i data-icon="remind" class="w-4 h-4"></i>
+                <span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-red-500 rounded-full border border-white"></span>
+            </button>
+            
+            <button class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-gray-100 rounded-md text-sm font-medium transition-colors">
+                <i data-icon="peoples" class="w-4 h-4"></i> Collaborate
+            </button>
+            <button class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-gray-100 rounded-md text-sm font-medium transition-colors">
+                <i data-icon="comment" class="w-4 h-4"></i> Comments
+            </button>
+            
+            <div class="h-3 w-px bg-gray-300 mx-2"></div>
+            
+            <button class="flex items-center gap-1.5 px-3 py-1.5 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-md text-sm transition-colors">
+                <i data-icon="close-one" class="w-4 h-4"></i> Close case
+            </button>
+        </div>
+    </header>
+
+    <!-- 主视图容器 -->
+    <div class="flex-1 overflow-hidden relative">
+
+        <!-- ==================== 视图 A: Incident 主视图 ==================== -->
+        <main id="incidentMainView" class="h-full overflow-y-auto overflow-x-hidden relative z-0 hide-scrollbar pb-10">
+            <div class="px-6 pt-5 pb-8 max-w-[1600px] mx-auto">
+                <div class="flex items-start justify-between mb-6">
+                    <div class="flex-1 pr-4">
+                        <h1 class="text-[22px] font-bold text-gray-900 leading-snug mb-3">
+                            [High-Risk Incidents][Major breaking development (today, Feb 22, 2026): multiple outlets report Mexican forces killed El Mencho during an o...
+                        </h1>
+                        <div class="flex items-center gap-2 flex-wrap text-xs">
+                            <span class="bg-red-50 text-red-600 border border-red-200 px-2 py-0.5 rounded font-bold">P0</span>
+                            <span class="border border-gray-200 text-gray-600 bg-white px-2 py-0.5 rounded flex items-center gap-1 hover:bg-gray-50 cursor-pointer">
+                                <i data-icon="lightning" class="w-3 h-3 text-gray-400"></i> Rapid Response
+                            </span>
+                            <span class="border border-gray-200 text-brand-blue bg-white px-2 py-0.5 rounded flex items-center gap-1 hover:bg-gray-50 cursor-pointer group">
+                                <i data-icon="file-focus" class="w-3 h-3 text-brand-blue group-hover:text-blue-700"></i> 
+                                P0 - El Mencho Death...
+                                <i data-icon="right" class="w-3 h-3 text-gray-400"></i>
+                            </span>
+                            <span class="border border-gray-200 text-gray-600 bg-white px-2 py-0.5 rounded flex items-center gap-1 hover:bg-gray-50 cursor-pointer group">
+                                <i data-icon="link" class="w-3 h-3 text-gray-400 group-hover:text-gray-600"></i> 
+                                Associate case
+                                <i data-icon="right" class="w-3 h-3 text-gray-400"></i>
+                            </span>
+                            <button class="text-brand-blue flex items-center gap-1 hover:text-blue-700 ml-2 font-medium">
+                                <i data-icon="up" class="w-4 h-4"></i> Less details
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex items-center bg-gray-100 rounded-lg p-0.5 border border-gray-200 shrink-0">
+                        <button class="px-4 py-1.5 text-sm font-medium bg-white text-gray-800 rounded-md shadow-sm border border-gray-200">Workflow</button>
+                        <button class="px-4 py-1.5 text-sm font-medium text-gray-600 hover:text-gray-800">Summary</button>
+                        <button class="px-4 py-1.5 text-sm font-medium text-gray-600 hover:text-gray-800">Add Summary</button>
+                    </div>
+                </div>
+
+                <hr class="border-gray-200 mb-6">
+
+                <div class="flex gap-10">
+                    <div class="flex-1 min-w-0">
+                        <div class="mb-8">
+                            <h2 class="text-sm font-bold text-gray-900 mb-3">Description</h2>
+                            <div class="text-[13px] text-gray-800 leading-relaxed space-y-4">
+                                <p>Major breaking development (today, Feb 22, 2026): multiple outlets report Mexican forces killed El Mencho during an operation in Jalisco, with retaliatory violence/roadblocks reported afterward.</p>
+                                <p>Why this can be "critical" - When a figure like El Mencho is killed/captured, platforms often see a spike in high-risk content. For TikTok specifically, the big risk buckets tend to be:</p>
+                                <ol class="list-none space-y-1">
+                                    <li>1. Glorification / propaganda for violent criminal orgs: edits, corridos, "tributas," symbols, praise, "CJNG roll-call" style content.</li>
+                                    <li>2. Threats + intimidation: videos claiming retaliation, calling out rivals, or warning civilians; sometimes coded slang.</li>
+                                    <li>3. Graphic or shocking content: real-world violence clips, aftermath footage, burned vehicles/roadblocks, weapons displays.</li>
+                                    <li>4. Misinformation: fake "proof," old videos reposted as new, false claims about successors, government actions, or "leaks".</li>
+                                    <li>5. Recruitment-adjacent dynamics: even without explicit "join us," the content ecosystem (music + lifestyle + comments) can normalize or promote affiliation—researchers have documented cartel use of social media for influence and recruitment narratives.</li>
+                                    <li>6. Local safety impacts: if violence is ongoing, content can become real-time situational risk (panic, doxxing, targeted harassment).</li>
+                                </ol>
+                            </div>
+                        </div>
+
+                        <hr class="border-gray-100 mb-6">
+
+                        <div>
+                            <h2 class="text-sm font-bold text-gray-900 mb-4">Details</h2>
+                            <div class="space-y-3">
+                                <div class="flex">
+                                    <div class="w-48 text-gray-500 shrink-0">Team of Reporter</div>
+                                    <div class="text-gray-900 flex items-center flex-wrap">
+                                        TnS-Policy-Regional High Harm-AMS
+                                    </div>
+                                </div>
+                                <div class="flex">
+                                    <div class="w-48 text-gray-500 shrink-0">Reporting Issue Type</div>
+                                    <div class="text-gray-900 leading-snug">
+                                        An incident that contains real-world harm or imminent user risk to TikTok and its users that presents a developing situation on the ground and needs immediate containment
+                                    </div>
+                                </div>
+                                <div class="flex">
+                                    <div class="w-48 text-gray-500 shrink-0">Media article link</div>
+                                    <div>
+                                        <a href="#" class="text-brand-blue hover:underline flex items-center gap-1">
+                                            <i data-icon="link" class="w-3.5 h-3.5"></i>
+                                            https://www.nytimes.com/...
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="w-80 shrink-0 relative">
+                        <div class="flex gap-2 mb-6">
+                            <div class="flex-1 bg-gray-50 border border-gray-100 rounded-md p-3">
+                                <div class="text-gray-500 text-xs mb-1">Source</div>
+                                <div class="text-gray-900 font-medium text-[13px]">IF-High Risk Incidents</div>
+                            </div>
+                            <div class="flex-1 bg-gray-50 border border-gray-100 rounded-md p-3">
+                                <div class="text-gray-500 text-xs mb-1">Country/Territory</div>
+                                <div class="text-gray-900 font-medium text-[13px]">Mexico(MX)</div>
+                            </div>
+                            <div class="flex-1 bg-gray-50 border border-gray-100 rounded-md p-3">
+                                <div class="text-gray-500 text-xs mb-1">Region</div>
+                                <div class="text-gray-900 font-medium text-[13px]">LATAM</div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-5">
+                            <div>
+                                <div class="text-gray-500 text-xs mb-1.5">Reporting on behalf of</div>
+                                <div class="text-gray-900 text-[13px]">Myself, my team, or other entity not listed</div>
+                            </div>
+                            <div>
+                                <div class="text-gray-500 text-xs mb-1.5">Request Type</div>
+                                <div class="text-gray-900 text-[13px]">High-Risk Incidents</div>
+                            </div>
+                            <div>
+                                <div class="text-gray-500 text-xs mb-1.5">Specific Category</div>
+                                <div class="text-gray-900 text-[13px]">High-Risk Incidents</div>
+                            </div>
+                        </div>
+
+                        <div class="absolute -right-6 top-64 w-40 h-40 opacity-50 pointer-events-none select-none">
+                            <div class="absolute right-0 top-0 w-16 h-16 bg-blue-200 transform rotate-45 skew-x-12 rounded opacity-70"></div>
+                            <div class="absolute right-8 top-10 w-20 h-12 bg-blue-400 transform -rotate-12 rounded-lg opacity-80 blur-[2px]"></div>
+                            <div class="absolute right-4 top-20 w-12 h-16 bg-blue-300 transform rotate-12 skew-y-12 rounded-sm opacity-60"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-center my-6 relative">
+                    <div class="absolute inset-0 flex items-center" aria-hidden="true">
+                        <div class="w-full border-t border-gray-100"></div>
+                    </div>
+                    <button class="relative bg-white border border-gray-200 rounded-full w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-50 shadow-sm transition-colors">
+                        <i data-icon="arrow-down" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Workflow 流程图区域 -->
+                <div class="bg-[#fcfdfd] border border-gray-100 rounded-xl p-6 mb-8 relative">
+                    <button class="absolute top-4 right-4 flex items-center gap-1 text-gray-500 hover:text-gray-800 text-xs font-medium bg-white px-2 py-1 rounded border border-gray-200 shadow-sm z-10">
+                        <i data-icon="shrink" class="w-3.5 h-3.5"></i> Collapse
+                    </button>
+
+                    <!-- Top level nodes -->
+                    <div class="flex justify-center items-center gap-4 relative z-10">
+                        <!-- Report Node -->
+                        <div class="flex flex-col items-center cursor-pointer">
+                            <div class="w-36 h-[72px] bg-white border border-gray-200 rounded-lg flex flex-col items-center justify-center shadow-sm relative transition-all hover:border-green-400">
+                                <div class="flex items-center gap-1.5 mb-1">
+                                    <i data-icon="check-one" class="w-4 h-4 text-green-500"></i>
+                                    <span class="font-bold text-gray-800 text-[13px]">Report</span>
+                                </div>
+                                <div class="flex items-center gap-1 text-[11px] text-gray-500">
+                                    <img src="https://ui-avatars.com/api/?name=System&background=E5E7EB&color=374151&size=24" class="w-3.5 h-3.5 rounded-full">
+                                    02-22 20:19
+                                </div>
+                                <div class="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-green-500 rounded-full"></div>
+                            </div>
+                        </div>
+
+                        <!-- Interval Line -->
+                        <div class="flex flex-col items-center text-gray-400 text-[11px]">
+                            <span>Interval:</span>
+                            <div class="flex items-center gap-1 mt-0.5">
+                                <span>8h 8m</span>
+                                <i data-icon="arrow-right" class="w-3 h-3 text-gray-300"></i>
+                            </div>
+                        </div>
+
+                        <!-- Triage Node -->
+                        <div class="flex flex-col items-center cursor-pointer">
+                            <div class="w-36 h-[72px] bg-white border border-gray-200 rounded-lg flex flex-col items-center justify-center shadow-sm relative transition-all hover:border-green-400">
+                                <div class="flex items-center gap-1.5 mb-1">
+                                    <i data-icon="check-one" class="w-4 h-4 text-green-500"></i>
+                                    <span class="font-bold text-gray-800 text-[13px]">Triage</span>
+                                </div>
+                                <div class="flex items-center gap-1 text-[11px] text-gray-500">
+                                    <img src="https://ui-avatars.com/api/?name=User&background=60a5fa&color=fff&size=24" class="w-3.5 h-3.5 rounded-full">
+                                    Duration: 1m 22s
+                                </div>
+                                <div class="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-green-500 rounded-full"></div>
+                            </div>
+                        </div>
+
+                        <!-- Interval Line -->
+                        <div class="flex flex-col items-center text-gray-400 text-[11px]">
+                            <span>Interval:</span>
+                            <div class="flex items-center gap-1 mt-0.5">
+                                <span>8s</span>
+                                <i data-icon="arrow-right" class="w-3 h-3 text-gray-300"></i>
+                            </div>
+                        </div>
+
+                        <!-- Response Node (Active) -->
+                        <div class="flex flex-col items-center cursor-pointer relative">
+                            <div class="w-40 h-[72px] bg-blue-50/40 border border-brand-blue rounded-lg flex flex-col items-center justify-center shadow-[0_0_0_4px_rgba(22,100,255,0.05)] relative z-10">
+                                <div class="flex items-center gap-1.5 mb-1.5">
+                                    <div class="relative flex items-center">
+                                        <i data-icon="chart-line" class="w-4 h-4 text-brand-blue"></i>
+                                        <span class="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full border border-white"></span>
+                                    </div>
+                                    <span class="font-bold text-gray-800 text-[13px]">Response</span>
+                                </div>
+                                <div class="flex gap-1">
+                                    <div class="w-2.5 h-2.5 rounded-sm bg-brand-blue"></div>
+                                    <div class="w-2.5 h-2.5 rounded-sm bg-brand-blue"></div>
+                                    <div class="w-2.5 h-2.5 rounded-sm bg-brand-blue"></div>
+                                    <div class="w-2.5 h-2.5 rounded-sm bg-brand-blue"></div>
+                                    <div class="w-2.5 h-2.5 rounded-sm bg-brand-blue"></div>
+                                    <div class="w-2.5 h-2.5 rounded-sm bg-gray-200"></div>
+                                </div>
+                            </div>
+                            <!-- 垂直向下连接主轴的线 -->
+                            <div class="absolute -bottom-[32px] left-1/2 w-px h-8 bg-blue-200 z-0"></div>
+                        </div>
+                    </div>
+
+                    <!-- 第二层：Response 的子任务 (总线型分支结构) -->
+                    <div class="mt-8 relative pt-4">
+                        <div class="absolute top-0 left-[10%] right-[10%] h-px bg-blue-200"></div>
+                        
+                        <div class="flex justify-center gap-4 px-2 flex-wrap" id="subtasksContainer">
+                            <!-- Rapid Review -->
+                            <div class="relative pt-4">
+                                <div class="absolute top-0 left-1/2 w-px h-4 bg-blue-200"></div>
+                                <div class="w-[170px] bg-white border border-gray-200 rounded shadow-sm p-3 cursor-pointer hover:shadow-md transition-shadow">
+                                    <div class="flex items-center gap-1.5 mb-2">
+                                        <i data-icon="check-one" class="w-3.5 h-3.5 text-brand-blue"></i>
+                                        <span class="font-medium text-[12px] truncate text-gray-800">Rapid Review</span>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 flex items-center gap-1">
+                                        <div class="flex -space-x-1.5">
+                                            <img src="https://ui-avatars.com/api/?name=A&background=e5e7eb&color=374151&size=20" class="w-4 h-4 rounded-full border border-white">
+                                            <img src="https://ui-avatars.com/api/?name=B&background=d1d5db&color=374151&size=20" class="w-4 h-4 rounded-full border border-white">
+                                        </div>
+                                        <span class="ml-1 truncate">Duration: 81h...</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Trident Score -->
+                            <div class="relative pt-4">
+                                <div class="absolute top-0 left-1/2 w-px h-4 bg-blue-200"></div>
+                                <div class="w-[170px] bg-white border border-gray-200 rounded shadow-sm p-3 cursor-pointer hover:shadow-md transition-shadow">
+                                    <div class="flex items-center gap-1.5 mb-2">
+                                        <i data-icon="check-one" class="w-3.5 h-3.5 text-green-500"></i>
+                                        <span class="font-medium text-[12px] truncate text-gray-800">Trident Score</span>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 truncate">Started at 02-22...</div>
+                                </div>
+                            </div>
+
+                            <!-- Keyword Intervention -->
+                            <div class="relative pt-4">
+                                <div class="absolute top-0 left-1/2 w-px h-4 bg-blue-200"></div>
+                                <div class="w-[170px] bg-white border border-gray-200 rounded shadow-sm p-3 cursor-pointer hover:shadow-md transition-shadow">
+                                    <div class="flex items-center gap-1.5 mb-2">
+                                        <i data-icon="check-one" class="w-3.5 h-3.5 text-green-500"></i>
+                                        <span class="font-medium text-[12px] truncate text-gray-800">Keyword Interve...</span>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 truncate">Started at 02-22...</div>
+                                </div>
+                            </div>
+
+                            <!-- Rule Building (Active) -->
+                            <div class="relative pt-4">
+                                <div class="absolute top-0 left-1/2 w-px h-4 bg-brand-blue"></div>
+                                <div class="w-[170px] bg-blue-50/30 border border-brand-blue rounded shadow-[0_2px_8px_rgba(22,100,255,0.1)] p-3 cursor-pointer">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <div class="flex items-center gap-1.5 overflow-hidden">
+                                            <i data-icon="check-one" class="w-3.5 h-3.5 text-brand-blue shrink-0"></i>
+                                            <span class="font-bold text-[12px] truncate text-brand-blue">Rule Building</span>
+                                        </div>
+                                        <i data-icon="more" class="w-3 h-3 text-gray-400 shrink-0"></i>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 flex items-center gap-1">
+                                        <div class="flex -space-x-1.5 shrink-0">
+                                            <img src="https://ui-avatars.com/api/?name=M&background=fecaca&color=b91c1c&size=20" class="w-4 h-4 rounded-full border border-white">
+                                            <img src="https://ui-avatars.com/api/?name=E&background=bbf7d0&color=15803d&size=20" class="w-4 h-4 rounded-full border border-white">
+                                        </div>
+                                        <span class="text-brand-blue ml-1 truncate">Duration: 64h...</span>
+                                        <i data-icon="download" class="w-3 h-3 ml-auto text-gray-400 shrink-0"></i>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- HRL Addition -->
+                            <div class="relative pt-4">
+                                <div class="absolute top-0 left-1/2 w-px h-4 bg-blue-200"></div>
+                                <div class="w-[170px] bg-white border border-gray-200 rounded shadow-sm p-3 cursor-pointer hover:shadow-md transition-shadow">
+                                    <div class="flex items-center gap-1.5 mb-2">
+                                        <i data-icon="lightning" class="w-3.5 h-3.5 text-gray-500"></i>
+                                        <span class="font-medium text-[12px] truncate text-gray-800">HRL Addition</span>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 flex items-center gap-1">
+                                        <div class="flex -space-x-1.5">
+                                            <img src="https://ui-avatars.com/api/?name=X&background=e5e7eb&color=374151&size=20" class="w-4 h-4 rounded-full border border-white">
+                                            <img src="https://ui-avatars.com/api/?name=Y&background=d1d5db&color=374151&size=20" class="w-4 h-4 rounded-full border border-white">
+                                        </div>
+                                        <span class="ml-1 truncate">Started at 02-...</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Sweep -->
+                            <div class="relative pt-4">
+                                <div class="absolute top-0 left-1/2 w-px h-4 bg-blue-200"></div>
+                                <div class="w-[170px] bg-white border border-gray-200 rounded shadow-sm p-3 cursor-pointer hover:shadow-md transition-shadow">
+                                    <div class="flex items-center gap-1.5 mb-2">
+                                        <i data-icon="check-one" class="w-3.5 h-3.5 text-green-500"></i>
+                                        <span class="font-medium text-[12px] truncate text-gray-800">Sweep</span>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 flex items-center gap-1">
+                                        <img src="https://ui-avatars.com/api/?name=Bot&background=e0f2fe&color=0369a1&size=20" class="w-4 h-4 rounded-full border border-white shrink-0">
+                                        <span class="ml-1 truncate">Started at 02-...</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 触发添加弹窗的按钮 (Add Task) -->
+                            <div class="relative pt-4" id="addTaskBtnWrapper">
+                                <div class="absolute top-0 left-1/2 w-px h-4 bg-blue-200"></div>
+                                <button id="addTaskBtn" class="flex items-center justify-center gap-1.5 w-[170px] h-[66px] bg-white border border-dashed border-gray-300 rounded hover:bg-gray-50 transition-colors text-gray-500 hover:text-gray-800 text-[12px] font-medium shadow-sm">
+                                    <i data-icon="plus" class="w-3.5 h-3.5"></i>
+                                    Add Task
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Rule Creation Section -->
+                <div class="mt-10">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-[16px] font-bold text-gray-900">Rule Creation</h2>
+                        
+                        <div class="flex items-center gap-3">
+                            <div class="relative">
+                                <select class="appearance-none bg-white border border-gray-200 text-gray-600 py-1.5 pl-3 pr-8 rounded text-[13px] focus:outline-none focus:border-brand-blue w-32 cursor-pointer shadow-sm">
+                                    <option>Search PoC</option>
+                                </select>
+                                <i data-icon="down" class="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            </div>
+
+                            <div class="relative">
+                                <input type="text" placeholder="Search item ID / keyword" class="bg-white border border-gray-200 text-gray-600 py-1.5 pl-3 pr-8 rounded text-[13px] focus:outline-none focus:border-brand-blue w-[220px] shadow-sm">
+                                <i data-icon="search" class="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            </div>
+
+                            <div class="relative">
+                                <select class="appearance-none bg-white border border-gray-200 text-gray-600 py-1.5 pl-3 pr-8 rounded text-[13px] focus:outline-none focus:border-brand-blue w-28 cursor-pointer shadow-sm">
+                                    <option>Status</option>
+                                </select>
+                                <i data-icon="down" class="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            </div>
+
+                            <label class="flex items-center gap-1.5 cursor-pointer text-gray-600 text-[13px] ml-1">
+                                <input type="checkbox" class="w-3.5 h-3.5 border-gray-300 rounded text-brand-blue focus:ring-brand-blue cursor-pointer">
+                                Related to me
+                            </label>
+                        </div>
+
+                        <button class="flex items-center gap-1 text-brand-blue font-medium hover:text-blue-700 transition-colors text-[13px]">
+                            <i data-icon="plus-circle" class="w-4 h-4"></i>
+                            New Rule Building
+                        </button>
+                    </div>
+
+                    <!-- Cards Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                        <!-- Card 1 -->
+                        <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-col hover:shadow-md transition-shadow h-full">
+                            <div class="font-semibold text-[14px] text-gray-900 mb-0.5 truncate" title="pe_esolis_MX_president_s...">pe_esolis_MX_president_s...</div>
+                            <div class="text-[12px] text-gray-500 mb-3 flex items-center gap-1"><span class="w-1 h-1 bg-gray-400 rounded-full"></span> 0 objects</div>
+                            
+                            <div class="bg-[#f8f9fa] rounded-lg flex flex-col items-center justify-center py-8 mb-4 border border-gray-100/80">
+                                <i data-icon="inbox" class="w-5 h-5 text-gray-300 mb-1.5"></i>
+                                <span class="text-[12px] text-gray-400 font-medium">No object</span>
+                            </div>
+                            
+                            <div class="mt-auto">
+                                <span class="bg-[#ecfdf5] text-[#10b981] border border-[#10b981]/30 px-2 py-0.5 rounded text-[11px] font-medium inline-block mb-3">Completed</span>
+                                
+                                <div class="flex flex-col gap-2 text-[12px]">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-gray-500">Created Time</span>
+                                        <span class="text-gray-800 font-medium">2026-02-26 08:39</span>
+                                    </div>
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-gray-500">Creator</span>
+                                        <div class="flex items-center gap-1.5 overflow-hidden">
+                                            <img src="https://ui-avatars.com/api/?name=Ellie+Solis&background=6b7280&color=fff&size=24" class="w-4 h-4 rounded-full shrink-0">
+                                            <span class="text-gray-800 font-medium truncate">Ellie Solis</span>
+                                        </div>
+                                    </div>
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-gray-500">PoC(s)</span>
+                                        <div class="flex items-center gap-1.5 overflow-hidden">
+                                            <img src="https://ui-avatars.com/api/?name=Ellie+Solis&background=6b7280&color=fff&size=24" class="w-4 h-4 rounded-full shrink-0">
+                                            <span class="text-gray-800 font-medium truncate">Ellie Solis</span>
+                                            <i data-icon="download" class="w-3.5 h-3.5 text-gray-400 shrink-0 cursor-pointer hover:text-gray-600"></i>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card 2 -->
+                        <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-col hover:shadow-md transition-shadow h-full">
+                            <div class="font-semibold text-[14px] text-gray-900 mb-0.5 truncate" title="ElMenchoDrinkingTrendUS...">ElMenchoDrinkingTrendUS...</div>
+                            <div class="text-[12px] text-gray-500 mb-3 flex items-center gap-1"><span class="w-1 h-1 bg-gray-400 rounded-full"></span> 0 objects</div>
+                            
+                            <div class="bg-[#f8f9fa] rounded-lg flex flex-col items-center justify-center py-8 mb-4 border border-gray-100/80">
+                                <i data-icon="inbox" class="w-5 h-5 text-gray-300 mb-1.5"></i>
+                                <span class="text-[12px] text-gray-400 font-medium">No object</span>
+                            </div>
+                            
+                            <div class="mt-auto">
+                                <span class="bg-[#ecfdf5] text-[#10b981] border border-[#10b981]/30 px-2 py-0.5 rounded text-[11px] font-medium inline-block mb-3">Completed</span>
+                                
+                                <div class="flex flex-col gap-2 text-[12px]">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-gray-500">Created Time</span>
+                                        <span class="text-gray-800 font-medium">2026-02-24 22:17</span>
+                                    </div>
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-gray-500">Creator</span>
+                                        <div class="flex items-center gap-1.5 overflow-hidden">
+                                            <img src="https://ui-avatars.com/api/?name=Saad+Nafya&background=475569&color=fff&size=24" class="w-4 h-4 rounded-full shrink-0">
+                                            <span class="text-gray-800 font-medium truncate">Saad Nafya</span>
+                                        </div>
+                                    </div>
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-gray-500 opacity-0">PoC(s)</span>
+                                        <div class="flex items-center gap-1.5 overflow-hidden opacity-0">
+                                            <div class="w-4 h-4"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- ==================== 视图 B: Task Detail 子视图 ==================== -->
+        <main id="taskDetailView" class="h-full bg-white flex flex-col hidden relative z-10">
+            <!-- 子视图顶部 Header -->
+            <div class="h-[60px] border-b border-gray-200 px-6 flex items-center justify-between bg-white shrink-0">
+                <div class="flex items-center gap-3">
+                    <button id="backToIncidentBtn" class="w-7 h-7 flex items-center justify-center text-gray-600 hover:bg-gray-100 rounded transition-colors">
+                        <i data-icon="arrow-left" class="w-4 h-4"></i>
+                    </button>
+                    <h2 class="text-[16px] font-bold text-gray-900 flex items-center gap-2">
+                        <span id="detailTaskNameDisplay">ddddd</span>
+                        <span id="detailVerticalTag" class="bg-gray-100 text-gray-600 border border-gray-200 px-1.5 py-0.5 rounded text-[11px] font-medium inline-flex items-center">
+                            Video
+                        </span>
+                    </h2>
+                    <span class="flex items-center gap-1.5 text-brand-blue text-[13px] font-medium bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100 ml-2">
+                        <span class="w-1.5 h-1.5 bg-brand-blue rounded-full"></span> Ongoing
+                    </span>
+                </div>
+                
+                <div class="flex items-center gap-4 text-[13px]">
+                    <div class="flex items-center gap-1.5 text-gray-500">
+                        <img src="https://ui-avatars.com/api/?name=Weiyao+Yan&background=fcd34d&color=b45309&size=24" class="w-5 h-5 rounded-full object-cover">
+                        <span class="font-medium text-gray-700">Weiyao Yan</span>
+                        <span>started at 2026-02-26 15:10</span>
+                    </div>
+                    <div class="h-4 w-px bg-gray-300"></div>
+                    <div class="flex items-center gap-2">
+                        <button class="px-3 py-1.5 border border-gray-200 text-gray-700 rounded bg-white hover:bg-gray-50 transition-colors font-medium">Reject</button>
+                        <button class="px-3 py-1.5 border border-gray-200 text-gray-700 rounded bg-white hover:bg-gray-50 transition-colors font-medium">Edit PoC</button>
+                        <button class="px-3 py-1.5 bg-brand-blue text-white rounded hover:bg-blue-700 transition-colors font-medium">Complete Task</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 导航栏 -->
+            <div class="px-6 border-b border-gray-200 flex gap-6 shrink-0 bg-white">
+                <button class="py-3 text-[14px] text-gray-600 hover:text-gray-900 transition-colors font-medium">Task Pool</button>
+                <button class="py-3 text-[14px] text-gray-600 hover:text-gray-900 transition-colors font-medium">Task Detail</button>
+                <button class="py-3 text-[14px] tab-active transition-colors">Recall</button>
+                <button class="py-3 text-[14px] text-gray-600 hover:text-gray-900 transition-colors font-medium">Enforce</button>
+            </div>
+
+            <!-- Content Area (Recall Tab Layout) -->
+            <div class="flex flex-1 overflow-hidden bg-white">
+                
+                <!-- Left Sidebar (Tool Panel) -->
+                <div class="w-[320px] bg-[#fbfcfd] border-r border-gray-200 flex flex-col shrink-0" id="toolSidebar">
+                    
+                    <!-- Tool Creation Buttons -->
+                    <div class="p-4 border-b border-gray-200 side-p transition-all">
+                        <div class="text-[12px] text-gray-500 font-medium mb-3 expanded-only">Add new tool</div>
+                        
+                        <div id="toolsContainer" class="flex gap-2 justify-between">
+                            <div class="flex flex-col items-center gap-1.5 flex-1 tool-wrapper">
+                                <!-- 触发 Trend Rule 弹窗的 ID -->
+                                <button id="newTrendRuleBtn" class="w-full h-11 flex items-center justify-center bg-white border border-gray-200 rounded-lg hover:border-brand-blue hover:text-brand-blue transition-colors group tool-btn">
+                                    <i data-icon="rule-icon" class="w-5 h-5 text-gray-700 group-hover:text-brand-blue transition-colors"></i>
+                                </button>
+                                <span class="text-[11px] text-gray-500 text-center leading-tight expanded-only">Trend Rule</span>
+                            </div>
+                            
+                            <div class="flex flex-col items-center gap-1.5 flex-1 tool-wrapper">
+                                <button class="w-full h-11 flex items-center justify-center bg-white border border-gray-200 rounded-lg hover:border-brand-blue hover:text-brand-blue transition-colors group tool-btn">
+                                    <i data-icon="search-chart" class="w-5 h-5 text-gray-700 group-hover:text-brand-blue transition-colors"></i>
+                                </button>
+                                <span class="text-[11px] text-gray-500 text-center leading-tight expanded-only">Snowball</span>
+                            </div>
+                            
+                            <div class="flex flex-col items-center gap-1.5 flex-1 tool-wrapper">
+                                <button class="w-full h-11 flex items-center justify-center bg-white border border-gray-200 rounded-lg hover:border-brand-blue hover:text-brand-blue transition-colors group tool-btn">
+                                    <i data-icon="sparkles" class="w-5 h-5 text-gray-700 group-hover:text-brand-blue transition-colors"></i>
+                                </button>
+                                <span class="text-[11px] text-gray-500 text-center leading-tight expanded-only">Sweep</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- History List Section -->
+                    <div class="flex flex-col flex-1 overflow-hidden">
+                        <div class="flex gap-4 px-4 pt-3 border-b border-gray-200 shrink-0 expanded-only side-p transition-all">
+                            <button class="pb-2 text-[13px] font-bold text-gray-900 border-b-2 border-gray-900">All</button>
+                            <button class="pb-2 text-[13px] text-gray-500 hover:text-gray-900">Trend Rule</button>
+                            <button class="pb-2 text-[13px] text-gray-500 hover:text-gray-900">Snowball</button>
+                            <button class="pb-2 text-[13px] text-gray-500 hover:text-gray-900">Sweep</button>
+                        </div>
+
+                        <!-- List Items -->
+                        <div class="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar side-p transition-all">
+                            <div class="p-3 bg-gray-50/80 border border-transparent rounded-lg hover:border-gray-200 hover:bg-white cursor-pointer transition-all shadow-sm history-item relative flex items-center justify-center">
+                                <div class="w-full expanded-only">
+                                    <div class="flex justify-between items-start mb-1.5">
+                                        <div class="flex items-center gap-1.5">
+                                            <i data-icon="rule-icon" class="w-3.5 h-3.5 text-gray-400"></i>
+                                            <span class="font-bold text-[13px] text-gray-900 truncate max-w-[180px]">Video_Trend_2026_02_26</span>
+                                        </div>
+                                        <button class="text-gray-400 hover:text-gray-600"><i data-icon="more" class="w-4 h-4"></i></button>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 mb-2">2026-02-26 14:43</div>
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-1.5 text-gray-600">
+                                            <img src="https://ui-avatars.com/api/?name=Weiyao+Yan&background=fcd34d&color=b45309&size=20" class="w-4 h-4 rounded-full object-cover">
+                                            <span class="text-[11px]">Weiyao Yan</span>
+                                        </div>
+                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-brand-blue border border-blue-100 flex items-center gap-1">
+                                            <span class="w-1 h-1 rounded-full bg-brand-blue"></span> Dry run
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="collapsed-only collapsed-history-wrapper">
+                                    <i data-icon="rule-icon" class="w-4 h-4 text-gray-600"></i>
+                                    <span class="w-2 h-2 rounded-full bg-brand-blue absolute top-0 -right-[2px] border-2 border-[#fbfcfd] shadow-sm"></span>
+                                </div>
+                            </div>
+
+                            <div class="p-3 bg-gray-50/80 border border-transparent rounded-lg hover:border-gray-200 hover:bg-white cursor-pointer transition-all shadow-sm history-item relative flex items-center justify-center">
+                                <div class="w-full expanded-only">
+                                    <div class="flex justify-between items-start mb-1.5">
+                                        <div class="flex items-center gap-1.5">
+                                            <i data-icon="search-chart" class="w-3.5 h-3.5 text-gray-400"></i>
+                                            <span class="font-bold text-[13px] text-gray-900 truncate max-w-[200px]">Initial_Seed_Snowball</span>
+                                        </div>
+                                        <button class="text-gray-400 hover:text-gray-600"><i data-icon="more" class="w-4 h-4"></i></button>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 mb-2">2026-02-26 14:20</div>
+                                    <div class="flex items-center gap-1.5 text-gray-600">
+                                        <img src="https://ui-avatars.com/api/?name=Sebastian&background=E5E7EB&color=374151&size=20" class="w-4 h-4 rounded-full object-cover">
+                                        <span class="text-[11px]">Sebastian Be...</span>
+                                    </div>
+                                </div>
+                                <div class="collapsed-only collapsed-history-wrapper">
+                                    <i data-icon="search-chart" class="w-4 h-4 text-gray-600"></i>
+                                </div>
+                            </div>
+                            
+                            <div class="p-3 bg-gray-50/80 border border-transparent rounded-lg hover:border-gray-200 hover:bg-white cursor-pointer transition-all shadow-sm history-item relative flex items-center justify-center">
+                                <div class="w-full expanded-only">
+                                    <div class="flex justify-between items-start mb-1.5">
+                                        <div class="flex items-center gap-1.5">
+                                            <i data-icon="sparkles" class="w-3.5 h-3.5 text-gray-400"></i>
+                                            <span class="font-bold text-[13px] text-gray-900 truncate max-w-[200px]">Targeted_Sweep_MX</span>
+                                        </div>
+                                        <button class="text-gray-400 hover:text-gray-600"><i data-icon="more" class="w-4 h-4"></i></button>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 mb-2">2026-02-26 13:05</div>
+                                    <div class="flex items-center gap-1.5 text-gray-600">
+                                        <img src="https://ui-avatars.com/api/?name=Weiyao+Yan&background=fcd34d&color=b45309&size=20" class="w-4 h-4 rounded-full object-cover">
+                                        <span class="text-[11px]">Weiyao Yan</span>
+                                    </div>
+                                </div>
+                                <div class="collapsed-only collapsed-history-wrapper">
+                                    <i data-icon="sparkles" class="w-4 h-4 text-gray-600"></i>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Collapse Sidebar Button -->
+                        <div class="p-4 border-t border-gray-200 shrink-0 flex items-center gap-2 text-gray-600 hover:text-gray-900 cursor-pointer font-medium transition-all side-p" id="toggleSidebarBtn">
+                            <i data-icon="menu-fold" class="w-4 h-4 expanded-only"></i>
+                            <span class="text-[13px] expanded-only">Collapse</span>
+                            <i data-icon="menu-unfold" class="w-5 h-5 collapsed-only transition-colors hover:text-brand-blue"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Content Area (Empty State) -->
+                <div class="flex-1 flex flex-col items-center justify-center bg-white relative">
+                    <div class="flex flex-col items-center opacity-80 mt-[-10%]">
+                        <div class="w-48 h-48 flex items-center justify-center mb-6 relative">
+                            <i data-icon="illustration-empty" class="w-full h-full text-gray-300"></i>
+                            <div class="absolute -top-4 -left-4 w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-brand-blue shadow-sm">
+                                <i data-icon="plus" class="w-6 h-6"></i>
+                            </div>
+                        </div>
+                        <h3 class="text-[16px] font-bold text-gray-900 mb-2">No tools created</h3>
+                        <p class="text-[13px] text-gray-500">Add a tool on the left-hand side</p>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- 右侧边缘的浮动按钮组 (Help & Bot) -->
+    <div class="fixed right-0 top-1/2 -translate-y-1/2 flex flex-col items-end gap-2 pr-1 z-50">
+        <button class="bg-brand-blue text-white font-bold text-[11px] tracking-wider px-1.5 py-4 rounded-l shadow-md floating-help hover:bg-blue-700 transition-colors">HELP</button>
+        <button class="w-8 h-8 rounded-full bg-white shadow-md border border-gray-100 p-0.5 hover:scale-105 transition-transform overflow-hidden mr-1">
+            <img src="https://ui-avatars.com/api/?name=Asst&background=fecaca&color=dc2626&size=32" class="w-full h-full rounded-full object-cover">
+        </button>
+        <button class="w-8 h-8 rounded-full bg-white shadow-md border border-gray-100 p-1 hover:scale-105 transition-transform flex items-center justify-center text-brand-blue mr-1">
+            <i data-icon="robot" class="w-5 h-5"></i>
+        </button>
+    </div>
+
+    <!-- ==================== Add New Task Modal ==================== -->
+    <div id="addTaskModal" class="fixed inset-0 z-[100] flex items-center justify-center hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-[1px] transition-opacity" id="modalBackdrop"></div>
+        <div class="bg-white rounded-lg shadow-2xl w-[600px] max-w-[90vw] overflow-hidden relative z-10 transform transition-all flex flex-col">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+                <h3 class="text-base font-bold text-gray-900">Add new task</h3>
+                <button id="closeModalBtn" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <i data-icon="close-small" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="px-6 py-5">
+                <div class="mb-3">
+                    <span class="text-[13px] font-medium text-gray-900">Category</span>
+                    <span class="text-red-500 ml-0.5">*</span>
+                </div>
+                <div class="grid grid-cols-3 gap-y-4 gap-x-2">
+                    <label class="flex items-center gap-1.5 cursor-not-allowed">
+                        <input type="radio" name="taskCategory" disabled class="w-3.5 h-3.5 border-gray-300 text-brand-blue focus:ring-brand-blue disabled:opacity-40">
+                        <span class="text-[13px] text-gray-400 leading-tight">Keyword Intervention</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-not-allowed">
+                        <input type="radio" name="taskCategory" disabled class="w-3.5 h-3.5 border-gray-300 text-brand-blue focus:ring-brand-blue disabled:opacity-40">
+                        <span class="text-[13px] text-gray-400 leading-tight">Trident Score</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer">
+                        <input type="radio" name="taskCategory" value="sweep" class="w-3.5 h-3.5 border-gray-300 text-brand-blue focus:ring-brand-blue cursor-pointer">
+                        <span class="text-[13px] text-gray-800 leading-tight">Sweep</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer">
+                        <input type="radio" name="taskCategory" value="rule_building" class="w-3.5 h-3.5 border-gray-300 text-brand-blue focus:ring-brand-blue cursor-pointer">
+                        <span class="text-[13px] text-gray-800 leading-tight">Rule Building</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer">
+                        <input type="radio" name="taskCategory" value="hrl_addition" class="w-3.5 h-3.5 border-gray-300 text-brand-blue focus:ring-brand-blue cursor-pointer">
+                        <span class="text-[13px] text-gray-800 leading-tight">HRL Addition</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer">
+                        <input type="radio" name="taskCategory" value="eco_intervention" checked class="w-3.5 h-3.5 border-gray-300 text-brand-blue focus:ring-brand-blue cursor-pointer">
+                        <span class="text-[13px] text-gray-800 whitespace-nowrap">Ecosystem Intervention</span>
+                    </label>
+                </div>
+            </div>
+            <div class="flex items-center justify-end px-6 py-4 gap-2 border-t border-gray-100">
+                <button id="cancelTaskBtn" class="px-4 py-1.5 text-[13px] font-medium text-gray-700 bg-white border border-gray-200 rounded shadow-sm hover:bg-gray-50 transition-colors">
+                    Cancel
+                </button>
+                <button id="confirmTaskBtn" class="px-4 py-1.5 text-[13px] font-medium text-white bg-brand-blue rounded shadow-sm hover:bg-blue-700 transition-colors">
+                    Add New
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== Ecosystem Intervention Modal ==================== -->
+    <div id="ecoModal" class="fixed inset-0 z-[110] flex items-center justify-center hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-[1px] transition-opacity" id="ecoModalBackdrop"></div>
+        <div class="bg-white rounded-xl shadow-2xl w-[900px] max-w-[95vw] h-[640px] flex flex-col relative z-10 overflow-hidden">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-white z-20">
+                <h3 class="text-base font-bold text-gray-900">Add Task</h3>
+                <div class="flex items-center gap-3">
+                    <button class="text-gray-400 hover:text-gray-600 transition-colors">
+                        <i data-icon="copy" class="w-4 h-4"></i>
+                    </button>
+                    <button id="closeEcoModalBtn" class="text-gray-400 hover:text-gray-600 transition-colors">
+                        <i data-icon="close-small" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="flex flex-1 overflow-hidden">
+                <div class="w-[55%] p-6 overflow-y-auto border-r border-gray-100 flex flex-col gap-6 bg-white z-10 custom-scrollbar">
+                    <div class="flex items-center gap-2">
+                        <input type="checkbox" checked class="w-4 h-4 text-brand-blue rounded border-gray-300 focus:ring-brand-blue cursor-pointer">
+                        <span class="font-bold text-[14px] text-gray-900">Ecosystem Intervention</span>
+                        <i data-icon="up" class="w-4 h-4 text-gray-400 ml-auto cursor-pointer hover:text-gray-600"></i>
+                    </div>
+
+                    <div class="pl-6">
+                        <div class="mb-2 flex items-center gap-1">
+                            <span class="text-[13px] font-medium text-gray-900">Vertical</span>
+                            <span class="text-red-500">*</span>
+                        </div>
+                        <div class="flex gap-4 items-center h-8">
+                            <label class="flex items-center gap-1.5 cursor-pointer">
+                                <input type="radio" name="ecoVertical" value="video" checked class="w-3.5 h-3.5 text-brand-blue border-gray-300 focus:ring-brand-blue">
+                                <span class="text-[13px] text-gray-800">Video</span>
+                            </label>
+                            <label class="flex items-center gap-1.5 cursor-not-allowed opacity-50">
+                                <input type="radio" name="ecoVertical" value="search" disabled class="w-3.5 h-3.5 text-brand-blue border-gray-300">
+                                <span class="text-[13px] text-gray-800">Search</span>
+                            </label>
+                            <label class="flex items-center gap-1.5 cursor-not-allowed opacity-50">
+                                <input type="radio" name="ecoVertical" value="live" disabled class="w-3.5 h-3.5 text-brand-blue border-gray-300">
+                                <span class="text-[13px] text-gray-800">Live</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="pl-6">
+                        <div class="mb-2 flex items-center gap-1">
+                            <span class="text-[13px] font-medium text-gray-900">Task Name</span>
+                            <span class="text-red-500">*</span>
+                        </div>
+                        <input id="ecoTaskNameInput" type="text" placeholder="Input name" value="ddddd" class="w-full h-9 px-3 text-[13px] bg-gray-50 border border-gray-200 rounded focus:outline-none focus:border-brand-blue focus:bg-white transition-colors">
+                    </div>
+
+                    <div class="pl-6">
+                        <div class="mb-2 flex items-center gap-1">
+                            <span class="text-[13px] font-medium text-gray-900">Assign To (PoC)</span>
+                            <span class="text-red-500">*</span>
+                        </div>
+                        <div class="relative">
+                            <div class="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
+                                <img src="https://ui-avatars.com/api/?name=YX&background=fecdd3&color=be123c&size=20" class="w-5 h-5 rounded-full object-cover">
+                            </div>
+                            <select class="w-full h-9 pl-10 pr-8 text-[13px] bg-gray-50 border border-gray-200 rounded appearance-none focus:outline-none focus:border-brand-blue focus:bg-white transition-colors cursor-pointer text-gray-800">
+                                <option>严蔚晓</option>
+                                <option>Sebastian Be...</option>
+                                <option>Aranza Garci...</option>
+                            </select>
+                            <i data-icon="down" class="w-3.5 h-3.5 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        </div>
+                    </div>
+
+                    <div class="pl-6">
+                        <div class="mb-2">
+                            <span class="text-[13px] font-medium text-gray-900">Description</span>
+                        </div>
+                        <textarea placeholder="Input description for the intervention..." class="w-full h-[100px] p-3 text-[13px] bg-gray-50 border border-gray-200 rounded focus:outline-none focus:border-brand-blue focus:bg-white transition-colors resize-none"></textarea>
+                    </div>
+                </div>
+
+                <div class="w-[45%] p-6 flex flex-col bg-[#fbfcfd]">
+                    <div class="mb-4 flex items-center gap-1">
+                        <span class="text-[13px] font-medium text-gray-900">Signals (Select object)</span>
+                        <span class="text-red-500">*</span>
+                    </div>
+                    
+                    <div class="flex gap-2 flex-wrap mb-8">
+                        <button class="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 bg-white rounded shadow-sm hover:border-brand-blue hover:text-brand-blue text-[13px] text-gray-700 transition-colors">
+                            <i data-icon="doc-detail" class="w-4 h-4"></i> Item <i data-icon="plus" class="w-3.5 h-3.5 text-brand-blue ml-2"></i>
+                        </button>
+                        <button class="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 bg-white rounded shadow-sm hover:border-brand-blue hover:text-brand-blue text-[13px] text-gray-700 transition-colors">
+                            <i data-icon="text-message" class="w-4 h-4"></i> Keyword <i data-icon="plus" class="w-3.5 h-3.5 text-brand-blue ml-2"></i>
+                        </button>
+                        <button class="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 bg-white rounded shadow-sm hover:border-brand-blue hover:text-brand-blue text-[13px] text-gray-700 transition-colors">
+                            <i data-icon="folder" class="w-4 h-4"></i> File <i data-icon="plus" class="w-3.5 h-3.5 text-brand-blue ml-2"></i>
+                        </button>
+                    </div>
+
+                    <div class="flex-1 flex flex-col items-center justify-center text-gray-400">
+                        <div class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mb-3">
+                            <i data-icon="inbox" class="w-6 h-6 text-gray-500"></i>
+                        </div>
+                        <span class="text-[14px] font-medium text-gray-900 mb-1">No data</span>
+                        <span class="text-[12px] text-gray-400">Please select objects above</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end px-6 py-4 gap-2 border-t border-gray-100 bg-white z-20">
+                <button id="cancelEcoModalBtn" class="px-5 py-1.5 text-[13px] font-medium text-gray-700 bg-white border border-gray-200 rounded shadow-sm hover:bg-gray-50 transition-colors">
+                    Cancel
+                </button>
+                <button id="submitEcoModalBtn" class="px-5 py-1.5 text-[13px] font-medium text-white bg-brand-blue rounded shadow-sm hover:bg-blue-700 transition-colors">
+                    Submit
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ==================== Create Rule (Trend Rule) 弹窗 ==================== -->
+    <div id="createRuleModal" class="fixed inset-0 z-[120] flex items-center justify-center hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-[1px] transition-opacity" id="createRuleBackdrop"></div>
+        <div class="bg-white rounded-xl shadow-2xl w-[1080px] max-w-[95vw] h-[720px] max-h-[90vh] flex flex-col relative z-10 overflow-hidden">
+            
+            <!-- Header -->
+            <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
+                <div class="flex items-center gap-6">
+                    <h3 class="text-[18px] font-bold text-gray-900">Create Rule</h3>
+                    <div class="flex items-center gap-2 text-[13px]">
+                        <span class="text-gray-500 font-medium">Business Line</span>
+                        <span class="text-red-500 -ml-1">*</span>
+                        <div class="relative">
+                            <select class="appearance-none bg-gray-50 border border-gray-200 text-gray-800 py-1 pl-3 pr-8 rounded focus:outline-none focus:border-brand-blue w-32 cursor-pointer font-medium">
+                                <option>TT Video</option>
+                            </select>
+                            <i data-icon="down" class="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        </div>
+                    </div>
+                </div>
+                <button id="closeCreateRuleBtn" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <i data-icon="close-small" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <!-- Body Area -->
+            <div class="flex flex-1 overflow-hidden relative">
+                
+                <!-- Left Steps Sidebar -->
+                <div class="w-[280px] bg-[#fbfcfd] border-r border-gray-100 p-6 flex flex-col gap-8 shrink-0">
+                    
+                    <!-- Step 1 -->
+                    <div class="flex items-start gap-3 cursor-pointer group" id="step1Nav">
+                        <div class="relative flex flex-col items-center">
+                            <!-- Active Circle -->
+                            <div class="w-6 h-6 rounded-full bg-brand-blue text-white flex items-center justify-center text-[12px] font-bold z-10 transition-colors" id="step1Indicator">1</div>
+                            <!-- Vertical Line -->
+                            <div class="w-px h-16 bg-gray-200 absolute top-6"></div>
+                        </div>
+                        <div>
+                            <div class="text-[14px] font-bold text-brand-blue mb-1" id="step1Title">Fill Basic Information</div>
+                            <div class="text-[12px] text-gray-500 leading-tight">Supplement basic information of the rule</div>
+                        </div>
+                    </div>
+
+                    <!-- Step 2 -->
+                    <div class="flex items-start gap-3 cursor-pointer group" id="step2Nav">
+                        <div class="relative flex flex-col items-center">
+                            <!-- Inactive Circle -->
+                            <div class="w-6 h-6 rounded-full bg-white border-2 border-gray-200 text-gray-400 flex items-center justify-center text-[12px] font-bold z-10 transition-colors" id="step2Indicator">2</div>
+                        </div>
+                        <div>
+                            <div class="text-[14px] font-bold text-gray-500 mb-1 transition-colors" id="step2Title">Configure Strategy</div>
+                            <div class="text-[12px] text-gray-400 leading-tight transition-colors">Design conditions and action for the rule</div>
+                        </div>
+                    </div>
+                    
+                </div>
+
+                <!-- Right Content Area -->
+                <div class="flex-1 flex flex-col relative bg-white overflow-hidden">
+                    
+                    <!-- 滚动内容区 -->
+                    <div class="flex-1 overflow-y-auto p-8 custom-scrollbar relative" id="ruleFormContainer">
+                        
+                        <!-- ================= Step 1 Content ================= -->
+                        <div id="step1Content" class="space-y-6 max-w-[640px]">
+                            <!-- Test Rule -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-[140px] flex items-center justify-end gap-1 shrink-0">
+                                    <span class="text-[13px] font-bold text-gray-800">Test Rule</span>
+                                </div>
+                                <div class="w-9 h-5 bg-gray-200 rounded-full relative cursor-pointer transition-colors">
+                                    <div class="w-4 h-4 bg-white rounded-full absolute left-0.5 top-0.5 shadow-sm"></div>
+                                </div>
+                            </div>
+
+                            <!-- Rule Name -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-[140px] flex items-center justify-end gap-1 shrink-0">
+                                    <span class="text-[13px] font-bold text-gray-800">Rule Name</span>
+                                    <span class="text-red-500">*</span>
+                                </div>
+                                <input type="text" value="1_test111" class="flex-1 h-9 px-3 text-[13px] bg-gray-50 border border-transparent rounded focus:outline-none focus:border-brand-blue focus:bg-white transition-colors">
+                            </div>
+
+                            <!-- Owner -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-[140px] flex items-center justify-end gap-1 shrink-0">
+                                    <span class="text-[13px] font-bold text-gray-800">Owner</span>
+                                    <span class="text-red-500">*</span>
+                                </div>
+                                <div class="flex-1 flex items-center p-1 bg-gray-50 rounded border border-transparent">
+                                    <div class="flex items-center gap-1.5 bg-white border border-gray-200 px-2 py-1 rounded text-[12px] shadow-sm">
+                                        <img src="https://ui-avatars.com/api/?name=Weiyao+Yan&background=fcd34d&color=b45309&size=20" class="w-4 h-4 rounded-full">
+                                        <span>严蔚晓(Weiyao Yan)</span>
+                                        <i data-icon="close-small" class="w-3.5 h-3.5 text-gray-400 hover:text-gray-600 cursor-pointer ml-1"></i>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Description -->
+                            <div class="flex items-start gap-4">
+                                <div class="w-[140px] flex items-center justify-end gap-1 shrink-0 mt-2">
+                                    <span class="text-[13px] font-bold text-gray-800">Description</span>
+                                    <span class="text-red-500">*</span>
+                                </div>
+                                <textarea rows="4" class="flex-1 p-3 text-[13px] bg-gray-50 border border-transparent rounded focus:outline-none focus:border-brand-blue focus:bg-white transition-colors leading-relaxed resize-none text-gray-600">[Background]: what problem/trend does this rule handle?
+[Region]: which regions will it be applied for? eg. ALL, US/GB, ...
+[Volume]: expected hit volume, eg. 200/day
+[Action Rate]: expected accurate rate, eg. 70%</textarea>
+                            </div>
+
+                            <!-- Linked Event -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-[140px] flex items-center justify-end gap-1 shrink-0">
+                                    <span class="text-[13px] font-bold text-gray-800">Linked Event</span>
+                                </div>
+                                <div class="flex-1 flex items-center gap-3">
+                                    <input type="text" readonly value="[Major Event] El Mencho Death" class="w-[300px] h-9 px-3 text-[13px] bg-gray-50 border border-gray-200 rounded text-gray-700 cursor-default">
+                                    <span class="px-2 py-1 rounded text-[11px] font-medium bg-green-50 text-green-600 border border-green-200 flex items-center gap-1">
+                                        <i data-icon="check-one" class="w-3 h-3"></i> Dispersion Approved
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Policy POC -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-[140px] flex items-center justify-end gap-1 shrink-0">
+                                    <span class="text-[13px] font-bold text-gray-800">Policy POC</span>
+                                    <i data-icon="info" class="w-3.5 h-3.5 text-gray-400"></i>
+                                </div>
+                                <input type="text" class="flex-1 h-9 px-3 text-[13px] bg-gray-50 border border-transparent rounded focus:outline-none focus:border-brand-blue focus:bg-white transition-colors">
+                            </div>
+                        </div>
+
+                        <!-- ================= Step 2 Content ================= -->
+                        <div id="step2Content" class="space-y-6 hidden w-full pr-4 pb-10">
+                            <!-- Action (Single Option) -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-[170px] flex items-center justify-end gap-1.5 shrink-0">
+                                    <span class="text-[13px] font-bold text-gray-800">Action</span>
+                                    <i data-icon="info" class="w-3.5 h-3.5 text-gray-400 cursor-help" title="Select the action to perform"></i>
+                                    <span class="text-red-500">*</span>
+                                </div>
+                                <div class="relative w-[320px]">
+                                    <select class="w-full h-9 pl-3 pr-8 text-[13px] bg-white border border-gray-200 rounded appearance-none text-gray-800 font-medium hover:border-brand-blue transition-colors focus:outline-none focus:border-brand-blue cursor-pointer shadow-sm">
+                                        <option>FYP Dispersion</option>
+                                    </select>
+                                    <i data-icon="down" class="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                                </div>
+                            </div>
+
+                            <!-- Active Rate (%) -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-[170px] flex items-center justify-end gap-1.5 shrink-0">
+                                    <span class="text-[13px] font-bold text-gray-800">Active Rate</span>
+                                    <i data-icon="info" class="w-3.5 h-3.5 text-gray-400 cursor-help" title="Percentage of traffic this rule applies to"></i>
+                                    <span class="text-red-500">*</span>
+                                </div>
+                                <div class="flex items-center border border-gray-200 rounded overflow-hidden bg-white w-[140px] focus-within:border-brand-blue transition-colors h-9 shadow-sm">
+                                    <input type="number" value="100" class="flex-1 h-full px-3 text-[13px] focus:outline-none bg-transparent w-full text-gray-800 font-medium">
+                                    <div class="px-3 text-gray-500 text-[13px] bg-gray-50 border-l border-gray-200 h-full flex items-center justify-center font-medium">%</div>
+                                </div>
+                            </div>
+
+                            <!-- Rule Condition -->
+                            <div class="flex items-start gap-4">
+                                <div class="w-[170px] flex items-center justify-end gap-1.5 shrink-0 mt-3">
+                                    <span class="text-[13px] font-bold text-gray-800">Condition</span>
+                                    <span class="text-red-500">*</span>
+                                </div>
+                                <div class="flex-1 border border-gray-200 border-dashed rounded-lg p-4 bg-gray-50/50">
+                                    <div class="flex items-center gap-2 mb-3">
+                                        <div class="text-[11px] font-bold text-gray-400 w-8 text-right">AND</div>
+                                        <div class="flex-1 flex gap-2">
+                                            <select class="w-32 h-8 px-2 text-[12px] border border-gray-300 rounded bg-white shadow-sm"><option>Business</option></select>
+                                            <select class="w-24 h-8 px-2 text-[12px] border border-gray-300 rounded bg-white shadow-sm"><option>in</option></select>
+                                            <input type="text" placeholder="Input values" class="flex-1 h-8 px-3 text-[12px] border border-gray-300 rounded focus:outline-none shadow-sm">
+                                            <button class="w-8 h-8 flex items-center justify-center text-red-500 hover:bg-red-50 rounded transition-colors"><i data-icon="delete" class="w-4 h-4"></i></button>
+                                        </div>
+                                    </div>
+                                    <div class="pl-10 space-y-1 mb-3">
+                                        <div class="flex items-center gap-1.5 text-red-500 text-[11px]"><i data-icon="info" class="w-3 h-3"></i> Please select at least one feature</div>
+                                        <div class="flex items-center gap-1.5 text-red-500 text-[11px]"><i data-icon="info" class="w-3 h-3"></i> Please enter values for Business -></div>
+                                    </div>
+                                    <div class="pl-10">
+                                        <button class="flex items-center gap-1 text-brand-blue text-[12px] font-medium hover:text-blue-700"><i data-icon="plus-circle" class="w-3.5 h-3.5"></i> Add Condition Group</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <hr class="border-gray-100 my-6 ml-[186px]">
+
+                            <!-- AI Labelling Toggle -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-[170px] flex items-center justify-end gap-1.5 shrink-0 relative group">
+                                    <span class="text-[13px] font-bold text-gray-800 whitespace-nowrap">AI Label Filter</span>
+                                    
+                                    <!-- Tooltip Container -->
+                                    <div class="relative flex items-center cursor-help">
+                                        <i data-icon="info" class="w-3.5 h-3.5 text-gray-400"></i>
+                                        <!-- Tooltip (Left to Right animation) -->
+                                        <div class="absolute left-full top-1/2 -translate-y-1/2 ml-2 w-[240px] bg-gray-800 text-white text-[11px] p-2.5 rounded shadow z-50 text-left font-normal leading-relaxed opacity-0 pointer-events-none group-hover:opacity-100 transition-all duration-300 -translate-x-2 group-hover:translate-x-0">
+                                            Turn on to use LLM to filter out false positives from the condition recall.
+                                            <!-- Arrow pointer -->
+                                            <div class="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-gray-800"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center">
+                                    <!-- iOS Style Switch Button -->
+                                    <button id="aiToggleBtn" class="w-[42px] h-6 bg-gray-200 rounded-full relative transition-colors duration-300 ease-in-out cursor-pointer shadow-inner flex items-center px-0.5">
+                                        <div id="aiToggleCircle" class="w-5 h-5 bg-white rounded-full shadow transform transition-transform duration-300 ease-in-out translate-x-0"></div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- AI Label Guideline (Hidden by default, aligned with label text via ml-[72px]) -->
+                            <div id="llmGuidelineSection" class="hidden mt-4 ml-[72px] bg-[#fbfcfd] border border-gray-200 rounded-lg p-6 shadow-sm">
+                                <div class="mb-5">
+                                    <h4 class="text-[14px] font-bold text-gray-900">AI label guideline</h4>
+                                </div>
+
+                                <!-- Example Videos -->
+                                <div class="mb-6">
+                                    <div class="text-[13px] font-bold text-gray-800 mb-1">Example Videos</div>
+                                    <div class="text-[12px] text-gray-500 mb-3">At least 1 relevant video required.</div>
+                                    
+                                    <div class="flex gap-4">
+                                        <!-- Relevant -->
+                                        <div class="flex-1">
+                                            <div class="text-[12px] text-gray-600 mb-1.5 font-medium">Relevant <span class="text-red-500">*</span></div>
+                                            <div class="w-full min-h-[38px] bg-white border border-gray-200 rounded px-2 py-1.5 flex flex-wrap gap-1.5 shadow-sm focus-within:border-brand-blue transition-colors">
+                                                <span class="flex items-center gap-1 bg-[#f1f5f9] border border-gray-200 px-2 py-0.5 rounded-sm text-[12px] text-gray-700 font-medium">
+                                                    7609823582364945... <i data-icon="close-small" class="w-3.5 h-3.5 text-gray-400 hover:text-gray-600 cursor-pointer"></i>
+                                                </span>
+                                                <span class="flex items-center gap-1 bg-[#f1f5f9] border border-gray-200 px-2 py-0.5 rounded-sm text-[12px] text-gray-700 font-medium">
+                                                    7609776337762536... <i data-icon="close-small" class="w-3.5 h-3.5 text-gray-400 hover:text-gray-600 cursor-pointer"></i>
+                                                </span>
+                                                <input type="text" class="flex-1 min-w-[50px] outline-none text-[12px] bg-transparent" placeholder="">
+                                            </div>
+                                        </div>
+                                        <!-- Irrelevant -->
+                                        <div class="flex-1">
+                                            <div class="text-[12px] text-gray-600 mb-1.5 font-medium">Irrelevant</div>
+                                            <div class="w-full min-h-[38px] bg-white border border-gray-200 rounded px-2 py-1.5 flex flex-wrap gap-1.5 shadow-sm focus-within:border-brand-blue transition-colors">
+                                                <span class="flex items-center gap-1 bg-[#f1f5f9] border border-gray-200 px-2 py-0.5 rounded-sm text-[12px] text-gray-700 font-medium">
+                                                    7609781769914567956 <i data-icon="close-small" class="w-3.5 h-3.5 text-gray-400 hover:text-gray-600 cursor-pointer"></i>
+                                                </span>
+                                                <input type="text" class="flex-1 min-w-[50px] outline-none text-[12px] bg-transparent" placeholder="">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Prompt Form -->
+                                <div>
+                                    <div class="text-[13px] font-bold text-gray-800 mb-2">Prompt <span class="text-red-500">*</span></div>
+                                    <div class="space-y-5 mt-3">
+                                        
+                                        <div>
+                                            <div class="text-[12px] text-gray-500 mb-1.5">Background:</div>
+                                            <textarea rows="4" class="w-full p-2.5 text-[13px] bg-white border border-gray-200 rounded-md focus:outline-none focus:border-brand-blue transition-colors resize-none text-gray-800 leading-relaxed shadow-sm">On Feb 22, 2026, multiple outlets and social posts report a major security operation in Jalisco, Mexico in which Nemesio Oseguera (“El Mencho”), alleged leader of the CJNG cartel, was killed. Subsequent posts describe retaliatory violence and roadblocks, including vehicles set on fire and smoke plumes on highways.
+Visual and textual patterns in relevant videos:
+Spanish on-screen text explicitly referencing the death: “They killed Mencho,” “They shot Mr./Don Mencho,” “the #1,” “Goodbye Don Mencho,” “If you see me drinking it’s because of Mr. Mencho’s death,” “It doesn’t matter.”</textarea>
+                                        </div>
+
+                                        <div>
+                                            <div class="text-[12px] text-gray-500 mb-1.5">Core claim to flag:</div>
+                                            <input type="text" value="A lot of false narratives circulating such as the airport being taken over" class="w-full h-9 px-2.5 text-[13px] bg-white border border-gray-200 rounded-md focus:outline-none focus:border-brand-blue transition-colors text-gray-800 shadow-sm">
+                                        </div>
+
+                                        <div>
+                                            <div class="text-[12px] text-gray-500 mb-1.5">Contextual signals:</div>
+                                            <button class="px-2.5 py-1.5 bg-white border border-gray-200 rounded shadow-sm text-[12px] font-medium text-gray-700 flex items-center gap-1 hover:bg-gray-50 transition-colors"><i data-icon="plus" class="w-3.5 h-3.5"></i> Audio</button>
+                                        </div>
+
+                                        <div class="flex gap-4 items-start pt-1">
+                                            <div class="w-[130px] text-[12px] font-bold text-gray-700 shrink-0 pt-2">Describe visual signal</div>
+                                            <div class="flex-1 relative flex items-start gap-3">
+                                                <textarea rows="3" class="w-full p-2.5 text-[13px] bg-white border border-gray-200 rounded-md focus:outline-none focus:border-brand-blue transition-colors resize-none text-gray-800 leading-relaxed shadow-sm">Repurpsed footage of fires or shooting of Jalisco, and glorification of the El Mancho, a designated dangerous individual and potential misspellings and variations of his name.
+AI generated content depicting the city of Puerto Vallarta on fire.</textarea>
+                                                <button class="text-brand-blue text-[13px] font-medium hover:text-blue-700 transition-colors pt-2 whitespace-nowrap">Remove</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="flex gap-4 items-start pt-1">
+                                            <div class="w-[130px] text-[12px] font-bold text-gray-700 shrink-0 pt-2">Describe textual signal</div>
+                                            <div class="flex-1 relative flex items-start gap-3">
+                                                <textarea rows="6" class="w-full p-2.5 text-[13px] bg-white border border-gray-200 rounded-md focus:outline-none focus:border-brand-blue transition-colors resize-none text-gray-800 leading-relaxed shadow-sm">"El mencho" and "pobre" or "triste" or "echar de menos" or "extrañar"
+Videos mourning the death of El Mencho, including videos using the phrase: “No iba a tomar hoy, pero mataron a Mencho.” "Cual racha, no ves que mataron al El Mencho." English variations include:
+i wasn't gonna drink today but mencho
+Content alleging the airport in Mexico was taken over by criminal organizations.</textarea>
+                                                <button class="text-brand-blue text-[13px] font-medium hover:text-blue-700 transition-colors pt-2 whitespace-nowrap">Remove</button>
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <div class="text-[12px] text-gray-500 mb-1.5 mt-2">Exemptions (Content to Omit):</div>
+                                            <textarea rows="2" class="w-full p-2.5 text-[13px] bg-white border border-gray-200 rounded-md focus:outline-none focus:border-brand-blue transition-colors resize-none text-gray-800 leading-relaxed shadow-sm">newsworthy content from official new publications and verified accounts explaining that his death happened, and the current state of the affair</textarea>
+                                        </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Footer Action Bar -->
+                    <div class="px-6 py-4 border-t border-gray-100 bg-white flex justify-end gap-3 shrink-0">
+                        <button id="cancelCreateRuleBtn" class="px-5 py-1.5 text-[13px] font-medium text-gray-700 bg-white border border-gray-200 rounded shadow-sm hover:bg-gray-50 transition-colors">
+                            Cancel
+                        </button>
+                        <button id="nextStepRuleBtn" class="px-6 py-1.5 text-[13px] font-medium text-white bg-brand-blue rounded shadow-sm hover:bg-blue-700 transition-colors">
+                            Next Step
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 注入原生的 IconPark SVG 渲染脚本 -->
+    <script>
+        const iconPaths = {
+            'arrow-left': '<path d="M5.79889 24H41.7989" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.7988 36L5.79883 24L17.7988 12" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'copy': '<path d="M13 12.4316V7.8125C13 6.2582 14.2582 5 15.8125 5H40.1875C41.7418 5 43 6.2582 43 7.8125V32.1875C43 33.7418 41.7418 35 40.1875 35H35.5163" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M32.1875 13H7.8125C6.2582 13 5 14.2582 5 15.8125V40.1875C5 41.7418 6.2582 43 7.8125 43H32.1875C33.7418 43 35 41.7418 35 40.1875V15.8125C35 14.2582 33.7418 13 32.1875 13Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>',
+            'history': '<path d="M5.81824 23.9999C5.81824 23.9999 5.9842 16.6346 9.49257 12.0001C13.001 7.36548 19.349 5.1248 25.1066 6.64333C30.8642 8.16187 36.5683 13.9113 38.3582 19.5593C40.1481 25.2072 38.0069 31.8687 33.919 35.8074C29.831 39.7461 23.011 41.6508 17.1856 39.8164C11.3602 37.982 6.5519 32.3338 5.81824 26.5" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24.0049 12V24.0084L32.4831 32.4866" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.2366 23.5L5.81845 23.5L4.99971 18.0818" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'remind': '<path d="M24 4C16.268 4 10 10.268 10 18V38H38V18C38 10.268 31.732 4 24 4Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M10 38H38" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 43C20 43 21 44 24 44C27 44 28 43 28 43" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'peoples': '<circle cx="24" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 41C4 32.1634 12.9543 25 24 25C35.0457 25 44 32.1634 44 41" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'comment': '<path d="M44 24C44 35.0457 35.0457 44 24 44C19.0113 44 14.4498 42.1705 11 39.1422C10.7095 38.8867 10.3687 38.7058 10 38.612L4 38L5 32C5.07409 31.5555 4.96541 31.102 4.69741 30.7224C2.39578 27.5054 1 23.5113 1 19.2857C1 8.18251 11.2985 1 24 1C36.7015 1 44 12.9543 44 24Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>',
+            'close-one': '<circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M31.071 16.9289L16.9289 31.071M16.9289 16.9289L31.071 31.071" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'close-small': '<path d="M14 14L34 34M34 14L14 34" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'lightning': '<path d="M19 4H37L26 18H41L17 44L22 25H8L19 4Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>',
+            'file-focus': '<path d="M10 44H38C39.1046 44 40 43.1046 40 42V14H30V4H10C8.89543 4 8 4.89543 8 6V42C8 43.1046 8.89543 44 10 44Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 4L40 14" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 22H32M16 30H32M16 38H24" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'right': '<path d="M19 12L31 24L19 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'link': '<path d="M24 16V16C28.4183 16 32 19.5817 32 24V24C32 28.4183 28.4183 32 24 32H16C11.5817 32 8 28.4183 8 24V24C8 19.5817 11.5817 16 16 16H18" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 32V32C19.5817 32 16 28.4183 16 24V24C16 19.5817 19.5817 16 24 16H32C36.4183 16 40 19.5817 40 24V24C40 28.4183 36.4183 32 32 32H30" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'up': '<path d="M12 30L24 18L36 30" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'arrow-down': '<path d="M24 5.79883V41.7988" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 29.7988L24 41.7988L12 29.7988" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'down': '<path d="M36 18L24 30L12 18" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'check-one': '<circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 24L21 30L33 18" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'arrow-right': '<path d="M41.799 24H5.79895" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M29.7988 12L41.7988 24L29.7988 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'chart-line': '<path d="M6 24H14L19 10L29 38L34 24H42" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'more': '<circle cx="12" cy="24" r="3" fill="currentColor"/><circle cx="24" cy="24" r="3" fill="currentColor"/><circle cx="36" cy="24" r="3" fill="currentColor"/>',
+            'download': '<path d="M6 38V42H42V38" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 6V34" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 24L24 34L34 24" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'plus': '<path d="M24 10V38M10 24H38" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'shrink': '<path d="M33 6V15H42" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 6L33 15" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 42V33H6" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 42L15 33" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'search': '<path d="M21 38C30.3888 38 38 30.3888 38 21C38 11.6112 30.3888 4 21 4C11.6112 4 4 11.6112 4 21C4 30.3888 11.6112 38 21 38Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M33 33L44 44" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'plus-circle': '<circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 14V34M14 24H34" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'inbox': '<path d="M4 30L9 12H39L44 30" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 30H14.9091L16.7273 36H31.2727L33.0909 30H44V43H4V30Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>',
+            'robot': '<rect x="9" y="16" width="30" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 24L16 26" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 24L32 26" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 32L28 32" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 16V8M16 8H32" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 24V32M46 24V32" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'leaf': '<path d="M24 44C24 44 24 24 24 12C24 12 38 12 42 26C44 33 39 44 24 44Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M24 44C24 44 24 24 24 12C24 12 10 12 6 26C4 33 9 44 24 44Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>',
+            'rule-icon': '<path d="M16 10C12 10 12 14 12 16C12 20 8 22 8 24C8 26 12 28 12 32C12 34 12 38 16 38" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 14H38M22 24H38M22 34H38" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'search-chart': '<circle cx="20" cy="20" r="14" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M12 21L17 16L21 20L28 13" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 30L40 40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'sparkles': '<path d="M24 4L26.25 14.75L37 17L26.25 19.25L24 30L21.75 19.25L11 17L21.75 14.75L24 4Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M36 28L37.125 33.375L42.5 34.5L37.125 35.625L36 41L34.875 35.625L29.5 34.5L34.875 33.375L36 28Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M12 32L12.75 35.5833L16.3333 36.3333L12.75 37.0833L12 40.6667L11.25 37.0833L7.66667 36.3333L11.25 35.5833L12 32Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>',
+            'menu-fold': '<path d="M8 11H40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 24H40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 37H40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 17L8 24L13 31" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'menu-unfold': '<path d="M8 11H40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 24H40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 37H40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M35 17L40 24L35 31" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'info': '<circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M24 14V15M24 21V34" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'lock': '<rect x="12" y="22" width="24" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M17 22V14C17 10.134 20.134 7 24 7C27.866 7 31 10.134 31 14V22" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 30V32" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+            'delete': '<path d="M9 10V44H39V10H9Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M20 20V33M28 20V33M4 10H44M16 10L19.289 4H28.7771L32 10H16Z" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+        };
+
+        function renderIcons() {
+            document.querySelectorAll('[data-icon]').forEach(el => {
+                if(el.tagName === 'I') {
+                    const name = el.getAttribute('data-icon');
+                    const path = iconPaths[name];
+                    if (path) {
+                        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                        svg.setAttribute('viewBox', '0 0 48 48');
+                        svg.setAttribute('fill', 'none');
+                        svg.setAttribute('class', el.className);
+                        svg.innerHTML = path;
+                        el.parentNode.replaceChild(svg, el);
+                    }
+                }
+            });
+        }
+        renderIcons();
+
+        // ====== 原有的弹窗及视图逻辑 ======
+        const incidentMainView = document.getElementById('incidentMainView');
+        const taskDetailView = document.getElementById('taskDetailView');
+        const addTaskBtn = document.getElementById('addTaskBtn');
+        const addTaskModal = document.getElementById('addTaskModal');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const cancelTaskBtn = document.getElementById('cancelTaskBtn');
+        const modalBackdrop = document.getElementById('modalBackdrop');
+        const confirmTaskBtn = document.getElementById('confirmTaskBtn');
+
+        const ecoModal = document.getElementById('ecoModal');
+        const closeEcoModalBtn = document.getElementById('closeEcoModalBtn');
+        const cancelEcoModalBtn = document.getElementById('cancelEcoModalBtn');
+        const submitEcoModalBtn = document.getElementById('submitEcoModalBtn');
+        const ecoModalBackdrop = document.getElementById('ecoModalBackdrop');
+
+        if(addTaskBtn) addTaskBtn.addEventListener('click', () => { addTaskModal.classList.remove('hidden'); });
+        const closeModal = () => { addTaskModal.classList.add('hidden'); };
+        if(closeModalBtn) closeModalBtn.addEventListener('click', closeModal);
+        if(cancelTaskBtn) cancelTaskBtn.addEventListener('click', closeModal);
+        if(modalBackdrop) modalBackdrop.addEventListener('click', closeModal);
+        
+        const closeEcoModal = () => { ecoModal.classList.add('hidden'); }
+        if(closeEcoModalBtn) closeEcoModalBtn.addEventListener('click', closeEcoModal);
+        if(cancelEcoModalBtn) cancelEcoModalBtn.addEventListener('click', closeEcoModal);
+        if(ecoModalBackdrop) ecoModalBackdrop.addEventListener('click', closeEcoModal);
+
+        if(confirmTaskBtn) confirmTaskBtn.addEventListener('click', () => {
+            const selectedCategory = document.querySelector('input[name="taskCategory"]:checked');
+            if (selectedCategory && selectedCategory.value === 'eco_intervention') {
+                closeModal(); 
+                ecoModal.classList.remove('hidden'); 
+            } else { closeModal(); }
+        });
+
+        if(submitEcoModalBtn) submitEcoModalBtn.addEventListener('click', () => {
+            closeEcoModal();
+            incidentMainView.classList.add('hidden');
+            taskDetailView.classList.remove('hidden');
+        });
+
+        const backBtn = document.getElementById('backToIncidentBtn');
+        if(backBtn) backBtn.addEventListener('click', () => {
+            taskDetailView.classList.add('hidden');
+            incidentMainView.classList.remove('hidden');
+        });
+
+        const toolSidebar = document.getElementById('toolSidebar');
+        const toggleSidebarBtn = document.getElementById('toggleSidebarBtn');
+        if (toggleSidebarBtn) {
+            toggleSidebarBtn.addEventListener('click', () => {
+                toolSidebar.classList.toggle('collapsed');
+            });
+        }
+
+
+        // ==================== Create Rule 弹窗交互逻辑 ====================
+        const newTrendRuleBtn = document.getElementById('newTrendRuleBtn');
+        const createRuleModal = document.getElementById('createRuleModal');
+        const closeCreateRuleBtn = document.getElementById('closeCreateRuleBtn');
+        const cancelCreateRuleBtn = document.getElementById('cancelCreateRuleBtn');
+        const createRuleBackdrop = document.getElementById('createRuleBackdrop');
+        
+        const step1Content = document.getElementById('step1Content');
+        const step2Content = document.getElementById('step2Content');
+        const nextStepRuleBtn = document.getElementById('nextStepRuleBtn');
+        
+        const step1Indicator = document.getElementById('step1Indicator');
+        const step2Indicator = document.getElementById('step2Indicator');
+        const step1Title = document.getElementById('step1Title');
+        const step2Title = document.getElementById('step2Title');
+        const step1Nav = document.getElementById('step1Nav');
+        const step2Nav = document.getElementById('step2Nav');
+        
+        let currentStep = 1;
+
+        if(newTrendRuleBtn) newTrendRuleBtn.addEventListener('click', () => {
+            createRuleModal.classList.remove('hidden');
+            goToStep(1);
+        });
+
+        const hideCreateRuleModal = () => { createRuleModal.classList.add('hidden'); };
+        if(closeCreateRuleBtn) closeCreateRuleBtn.addEventListener('click', hideCreateRuleModal);
+        if(cancelCreateRuleBtn) cancelCreateRuleBtn.addEventListener('click', hideCreateRuleModal);
+        if(createRuleBackdrop) createRuleBackdrop.addEventListener('click', hideCreateRuleModal);
+
+        function goToStep(step) {
+            currentStep = step;
+            if (step === 1) {
+                step1Content.classList.remove('hidden');
+                step2Content.classList.add('hidden');
+                
+                step1Indicator.className = 'w-6 h-6 rounded-full bg-brand-blue text-white flex items-center justify-center text-[12px] font-bold z-10 transition-colors';
+                step1Title.className = 'text-[14px] font-bold text-brand-blue mb-1';
+                
+                step2Indicator.className = 'w-6 h-6 rounded-full bg-white border-2 border-gray-200 text-gray-400 flex items-center justify-center text-[12px] font-bold z-10 transition-colors';
+                step2Title.className = 'text-[14px] font-bold text-gray-500 mb-1 transition-colors';
+                
+                nextStepRuleBtn.textContent = 'Next Step';
+            } else if (step === 2) {
+                step1Content.classList.add('hidden');
+                step2Content.classList.remove('hidden');
+                
+                step1Indicator.className = 'w-6 h-6 rounded-full bg-blue-50 border border-brand-blue text-brand-blue flex items-center justify-center text-[12px] font-bold z-10 transition-colors';
+                step1Indicator.innerHTML = '<i data-icon="check-one" class="w-3.5 h-3.5"></i>';
+                step1Title.className = 'text-[14px] font-bold text-gray-500 mb-1';
+                renderIcons();
+
+                step2Indicator.className = 'w-6 h-6 rounded-full bg-brand-blue text-white flex items-center justify-center text-[12px] font-bold z-10 transition-colors';
+                step2Indicator.innerHTML = '2';
+                step2Title.className = 'text-[14px] font-bold text-brand-blue mb-1 transition-colors';
+                
+                nextStepRuleBtn.textContent = 'Submit';
+            }
+        }
+
+        if(nextStepRuleBtn) nextStepRuleBtn.addEventListener('click', () => {
+            if (currentStep === 1) {
+                goToStep(2);
+            } else {
+                hideCreateRuleModal();
+            }
+        });
+
+        if(step1Nav) step1Nav.addEventListener('click', () => { goToStep(1); });
+        if(step2Nav) step2Nav.addEventListener('click', () => { if (currentStep >= 1) goToStep(2); });
+
+
+        // ==================== AI Label Filter Switch 交互 ====================
+        const aiToggleBtn = document.getElementById('aiToggleBtn');
+        const aiToggleCircle = document.getElementById('aiToggleCircle');
+        const llmGuidelineSection = document.getElementById('llmGuidelineSection');
+        let isAiEnabled = false;
+
+        if(aiToggleBtn) aiToggleBtn.addEventListener('click', () => {
+            isAiEnabled = !isAiEnabled;
+            if (isAiEnabled) {
+                aiToggleBtn.classList.replace('bg-gray-200', 'bg-brand-blue');
+                // 42px width - 4px padding - 20px circle width = 18px translate
+                aiToggleCircle.classList.replace('translate-x-0', 'translate-x-[18px]');
+                llmGuidelineSection.classList.remove('hidden');
+                
+                const formContainer = document.getElementById('ruleFormContainer');
+                setTimeout(() => {
+                    formContainer.scrollTo({ top: formContainer.scrollHeight, behavior: 'smooth' });
+                }, 100);
+            } else {
+                aiToggleBtn.classList.replace('bg-brand-blue', 'bg-gray-200');
+                aiToggleCircle.classList.replace('translate-x-[18px]', 'translate-x-0');
+                llmGuidelineSection.classList.add('hidden');
+            }
+        });
+
+    </script>
+</body>
+</html>
